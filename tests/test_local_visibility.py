@@ -7,7 +7,7 @@ import numpy as np
 
 from bokeh.clipping import Clipping
 from bokeh.matching import phone
-from bokeh.plates import matte, separate
+from bokeh.plates import constrain_visibility, matte, separate
 from bokeh.render import _foreground, _planes, _weight
 from bokeh.scene import _depth_gap, _local_cut, _splat
 from bokeh.visibility import blur
@@ -138,6 +138,57 @@ class Surfaces(unittest.TestCase):
 
 
 class Mixtures(unittest.TestCase):
+    def test_dark_bar_against_bright_clothing(self):
+        # A narrow opaque rail is already sharp in the observation. The
+        # assumed source pupil reaches well past both sides of the rail.
+        a=np.zeros((33,85),'f')
+        a[:,34:51]=1.
+        f=np.full((*a.shape,3),[.045,.020,.130],'f')
+        f[12:21]=0.  # real black must stay black
+        b=np.full_like(f,[.73,.59,.44])
+        y=b+(f-b)*a[...,None]
+        y[:,34:51]=f[:,34:51]
+        blurred=cv2.blur(a,(25,1))
+        cov=np.zeros_like(y)
+        initial,_=separate(y,blurred,f,b,cov)
+        self.assertEqual(initial[5,42,1],0.)
+        constrain_visibility(y,a,f,b,blurred,cov)
+        front,rear=separate(y,blurred,f,b,cov)
+        np.testing.assert_allclose(front[a==1],f[a==1],atol=2.e-7)
+        np.testing.assert_allclose(rear[a==0],b[a==0],atol=2.e-7)
+        self.assertLess(front[12:21,34:51].max(),2.e-7)
+
+    def test_keep_supported_partial_visibility_and_relative_covariance(self):
+        # Each pixel is a physically consistent mixture on the segment.
+        # Include both signs of covariance, a subpixel strand, HDR light
+        # and a row count crossing two processing strip boundaries.
+        shape=(259,5)
+        a=np.broadcast_to(np.array([1.,0.,.018,.6,.4],'f'),shape)
+        pupil=np.broadcast_to(np.array([.75,.3,.07,.2,.42],'f'),shape).copy()
+        f=np.full((*shape,3),[.02,.08,.17],'f')
+        b=np.full_like(f,[1.8,.42,.85])
+        c=np.full_like(f,[.008,-.003,.005])
+        t=np.linspace(0.,1.,shape[0],dtype='f')[:,None]
+        expected=a+t*(pupil-a)
+        cov=t[...,None]*c
+        y=b+expected[...,None]*(f-b)-cov
+        constrain_visibility(y,a,f,b,pupil,c)
+        np.testing.assert_allclose(pupil,expected,atol=3.e-7)
+        np.testing.assert_allclose(c,cov,atol=1.e-7)
+        fore,rear=separate(y,pupil,f,b,c)
+        pred=pupil[...,None]*fore+(1.-pupil[...,None])*rear-c
+        np.testing.assert_allclose(pred,y,atol=1.e-6)
+
+    def test_flat_donors_carry_no_edge_information(self):
+        rng=np.random.default_rng(8)
+        a=rng.random((14,18),dtype='f')
+        projected=1.-a
+        image=np.full((*a.shape,3),.24,'f')
+        cov=np.zeros_like(image)
+        constrain_visibility(image,a,image,image,projected,cov)
+        np.testing.assert_array_equal(projected,1.-a)
+        self.assertFalse(cov.any())
+
     def test_exact_mixture_recovers_faint_strand_and_over_range_source(self):
         a=np.zeros((37,53),'f')
         a[:,:10]=1.

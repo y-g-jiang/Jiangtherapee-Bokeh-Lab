@@ -180,26 +180,29 @@ def _resolve(integral,near,far,channel):
     When the light itself spans depths, retain ordered Gaussian radiance.
     """
     import torch
+    from .accelerate import _ramp
     target_near,depth_near,_,near_emitter=near
     target_far,depth_far,_,far_emitter=far
     (front,front_loss,trans,visible,visible_loss,opened,mismatch,support,error,coverage,
      near_seen,near_open,far_seen,far_open,near_square,far_square)=integral.unbind(-1)
 
-    def condition(light,loss,target,emitter,seen,unobstructed,square):
+    def condition(light,loss,target,emitter,seen,unobstructed,square,detail=1.):
         # In a depth mixture a single radiant plane can still be identifiable.
         # Integrate transmission up to that plane, including occluders inside
         # its own group. Its dense flux already includes source coverage.
         # Fraction of a pupil occupied by the light, from its effective
         # sample size. Constant radiance retains the normalized area estimate.
         extent=unobstructed.square()/square.clamp_min(1.e-20)
-        gain=torch.where(square>0,emitter[...,1]*(1.-extent.clamp(0,1)),0.)
+        gain=torch.where(square>0,emitter[...,1]*(1.-extent.clamp(0,1)),0.)*detail
         fraction=(seen/unobstructed.clamp_min(1.e-20)).clamp(0,1)
         flux=target[...,channel]*emitter[...,2]*fraction
         return torch.lerp(light,flux,gain),torch.lerp(loss,flux*target[...,3],gain)
 
-    # A fully covered plane receives exactly its recovered PSF. In a depth
-    # mixture retain the directly ordered radiance of the projected splats.
-    confidence=coverage/(coverage+error).clamp_min(1.e-8)
+    # Match the foreground support test in splat.cu. A dense PSF or emitter
+    # correction must not recolour sparse rays kept at their native RGB.
+    # Use both actual visibility and projected support of the measured plate.
+    detail=_ramp(torch.minimum(coverage,near_emitter[...,2]),.18,.50)
+    confidence=detail*coverage/(coverage+error).clamp_min(1.e-8)
     confidence.masked_fill_(depth_near<0,0.)
     conditioned=target_near[...,channel]*coverage
     front=torch.lerp(front,conditioned,confidence)
@@ -210,7 +213,7 @@ def _resolve(integral,near,far,channel):
     transmitted=target_far[...,channel]*ratio
     background=torch.lerp(visible,transmitted,trust)
     lost=torch.lerp(visible_loss,transmitted*target_far[...,3],trust)
-    front,front_loss=condition(front,front_loss,target_near,near_emitter,near_seen,near_open,near_square)
+    front,front_loss=condition(front,front_loss,target_near,near_emitter,near_seen,near_open,near_square,detail)
     background,lost=condition(background,lost,target_far,far_emitter,far_seen,far_open,far_square)
     return front+background,front_loss+lost
 

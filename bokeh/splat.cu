@@ -160,7 +160,7 @@ extern "C" __global__ void splat(const float *points, const Ellipse *ellipses, c
 // already removed light. A newly revealed surface has its own splat colour.
 struct Light { float radiance, lost; };
 __device__ inline Light measure(const Surface &layer, const Surface *center, const float4 *plate,
-    int x,int y,int w,int h,int channel,float slope) {
+    int x,int y,int w,int h,int channel,float slope,bool foreground) {
     float mass=layer.light.w;
     if(mass<=0.f)return {};
     float u=fminf(w-1.f,fmaxf(0.f,x-layer.dx/mass));
@@ -178,6 +178,14 @@ __device__ inline Light measure(const Surface &layer, const Surface *center, con
         float disparity=(q-ref.q/ref.light.w)*slope;
         float weight=f/(1.f+disparity*disparity);
         float4 pixel=plate[index];
+        // A sparse splat can agree in depth with a bright surface without
+        // sharing its colour. In that case integrate its own ordered RGB.
+        // Match separate()'s weak-coverage interval. Only transfer detail
+        // when both the sampled ray and its source support the foreground.
+        if(foreground){
+            float t=fminf(1.f,fmaxf(0.f,(fminf(mass,ref.light.w)-.18f)/.32f));
+            weight*=t*t*(3.f-2.f*t);
+        }
         detail+=weight*((&pixel.x)[channel]-base);
         loss+=weight*pixel.w;
     }
@@ -227,8 +235,8 @@ extern "C" __global__ void integrate(const Surface *view, const Surface *center,
     Ray ray=sample(grid,side,(x+.5f)/w,(y+.5f)/h).ray;
     float weight=ray.weight;
     const Surface &front=view[k], &rear=view[k+w*h];
-    Light nearLight=measure(front,center,nearPhoto,x,y,w,h,channel,slope);
-    Light farLight=measure(rear,center+w*h,farPhoto,x,y,w,h,channel,slope);
+    Light nearLight=measure(front,center,nearPhoto,x,y,w,h,channel,slope,true);
+    Light farLight=measure(rear,center+w*h,farPhoto,x,y,w,h,channel,slope,false);
     if(rear.light.w<=0.f){
         // Complete the unoccluded exposure at missing rays as well. Otherwise
         // a constant scene darkens when a ray falls outside the SHARP frustum.

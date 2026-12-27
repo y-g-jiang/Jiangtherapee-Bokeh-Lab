@@ -6,7 +6,7 @@ from .optics import Settings,DEFAULT_LENS
 from .transport import Transport,Stats,edge_terms
 from . import accelerate
 from .scene import size,resize,_depth_gap
-from .plates import matte,ramp,extend,separate
+from .plates import matte,ramp,extend,constrain_visibility,separate
 from .visibility import blur
 from .lights import rear_sheet
 from .refocus import local_step
@@ -389,6 +389,9 @@ def _transport(image,source,scene,s,wh,bank,progress,camera,diagnostic,correctio
         # E[(1-A)B] >= 0, hence Cov(A,B) <= (1-E[A])*E[B].
         # Use the measured plate rather than convolving it a second time.
         np.minimum(c_src,(1.-As[...,None])*bg,out=c_src)
+    # Keep the source mixture consistent in separation and in the support
+    # passed to the optical inverse. The target pupil is independent of this fit.
+    constrain_visibility(rgb,alpha,fore_prior,bg,As,c_src)
     if diagnostic is not None:diagnostic('visibility',alpha,As,c_src,c_dst)
     # Solve jointly in observed linear light, before either PSF transfer.
     fore,bg=accelerate.dispatch(bank,accelerate.separate,separate,rgb,As,fore_prior,bg,c_src)

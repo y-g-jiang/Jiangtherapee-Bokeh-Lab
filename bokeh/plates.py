@@ -67,6 +67,37 @@ def matte(rgb,alpha,hidden,valid,camera=False):
     return est.astype('f'),bg.astype('f'),fore
 
 
+def constrain_visibility(rgb,alpha,fore,bg,coverage,cov):
+    """Fit the source pupil's change in visibility to the captured RGB.
+
+    The matte already contains edge mixing from the photograph. Applying a
+    second, especially a wider, source pupil can attribute more light to a
+    white background than was observed on a dark foreground. The subsequent
+    nonnegative solve would then erase individual foreground channels.
+
+    The donor estimates predict P = B + alpha*(F-B) before the pupil, and
+    P + D = B + coverage*(F-B) - cov after it. Project the observation onto
+    that segment. One coefficient for all three channels keeps coverage and
+    covariance coupled. Indistinguishable predictions retain the pupil.
+    Only the two source integration buffers are updated, never cached plates.
+    """
+    for y in range(0,len(rgb),128):
+        rows=slice(y,y+128)
+        a=alpha[rows]
+        change=coverage[rows]-a
+        c=cov[rows]
+        if not change.any() and not c.any():continue
+        contrast=fore[rows]-bg[rows]
+        delta=change[...,None]*contrast-c
+        residual=rgb[rows]-bg[rows]-a[...,None]*contrast
+        power=np.einsum('ijk,ijk->ij',delta,delta)
+        dot=np.einsum('ijk,ijk->ij',residual,delta)
+        t=np.divide(dot,power,out=np.ones_like(a),where=power>1.e-10)
+        np.clip(t,0.,1.,out=t)
+        coverage[rows]=np.where(t==1.,coverage[rows],a+t*change)
+        c*=t[...,None]
+
+
 def separate(rgb,coverage,fore,bg,cov):
     """Closest nonnegative pair of source radiances explaining the photo.
 

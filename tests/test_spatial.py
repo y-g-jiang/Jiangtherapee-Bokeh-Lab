@@ -84,6 +84,58 @@ class Geometry(unittest.TestCase):
 
 @unittest.skipUnless(accelerate.available((128,128)),'CUDA is optional')
 class Spatial(unittest.TestCase):
+    def test_faint_projected_tails_keep_their_own_radiance(self):
+        # A saturated foreground donor has spread into the background.
+        # The sparse dark splats there must not pick up the donor's orange.
+        # A real bright splat of the very same opacity must remain visible.
+        w,h=65,49
+        front=plane(w,h,.75,.003)
+        ids=np.array([13,25,38,51])
+        front=front[w*(h//2)+ids].copy()
+        front[:,6]=[.035,.09,.09,.95]
+        front[2,3:6]=[1.,.6,.15]
+        far=plane(w,h,.25,.02)
+        scene=Scene(None,.5,(.5,.5),35.,np.concatenate([front,far]))
+        bank=SimpleNamespace(wh=(w,h),preview=True,stats=Stats(),limit=16,
+            pair=lambda z:(0.,0.),s=Settings(),coords=lambda x,y:(0.,0.),
+            fitted=lambda z,f,t:np.ones((3,1,1),'f'))
+        depth=np.full((h,w),.25,'f')
+        fore=np.full((h,w,3),[.74,.32,.04],'f')
+        coverage=np.full((h,w),.05,'f')
+        coverage[:,46:]=.95
+        pupil=gaussian.disc(32,0.,.75)
+        pupil[...,4]/=32
+        with patch('bokeh.pupil_grid.grids',return_value=np.stack([pupil]*3)):
+            out=gaussian.integrate(scene,bank,fore,np.full_like(fore,.02),coverage,
+                                   depth*3,depth,lambda _:None,None,None,None)
+        ref=gaussian.circular(scene.cloud,(w,h),0.,.75,count=1)
+        np.testing.assert_allclose(out[h//2,ids[:3]],ref[h//2,ids[:3]],atol=3.e-4)
+        self.assertGreater(out[h//2,ids[2],0],.10)
+        np.testing.assert_allclose(out[h//2,ids[3]],.95*fore[0,0]+.05*.02,atol=.001)
+
+    def test_dense_emitter_requires_both_visibility_and_measured_support(self):
+        import torch
+        # The first three rays each lack at least one kind of evidence.
+        # A well supported over-range emitter must still get its full PSF.
+        integral=torch.zeros((1,4,16))
+        integral[...,9]=torch.tensor([.05,.05,.8,.8])
+        integral[...,0]=.02*integral[...,9]
+        integral[...,10:12]=.1
+        integral[...,14]=.08
+        target=torch.zeros((1,4,4))
+        target[...,0]=1.4
+        emitter=torch.zeros_like(target)
+        emitter[...,1]=1.
+        emitter[...,2]=torch.tensor([.05,.8,.05,.8])
+        depth=torch.ones((1,4))
+        black=torch.zeros_like(target)
+        for tag in (0.,1.):
+            target[...,3]=tag
+            light,lost=gaussian._resolve(integral,(target,depth,None,emitter),
+                                         (black,depth,None,black),0)
+            np.testing.assert_allclose(light.numpy(),[[.001,.001,.016,1.12]],atol=1.e-6)
+            np.testing.assert_allclose(lost.numpy(),[[0.,0.,0.,tag*1.12]],atol=1.e-6)
+
     def test_hidden_colour_does_not_extend_an_adjacent_light(self):
         # An opaque screen hides a black wall. The visible part of the
         # wall carries a bright lamp right up to the screen edge.
