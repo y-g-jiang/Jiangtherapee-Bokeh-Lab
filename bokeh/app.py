@@ -224,6 +224,7 @@ class Editor(QMainWindow):
         self.setWindowIcon(QIcon(logo()));self.setAcceptDrops(True)
         self.pool=QThreadPool(self);self.pool.setMaxThreadCount(1)
         self.fullPhoto=self.large=self.largeCodes=None
+        self._lookBeforeLarge=None
         self.photo=self.scene=self.pipeline=None;self.lock=False;self.revision=0
         self.jobs=[];self.original_focus=1.;self.target=1.;self.registered=None
         self.timer=QTimer(self);self.timer.setInterval(120);self.timer.setSingleShot(True);self.timer.timeout.connect(self.refresh)
@@ -333,7 +334,7 @@ class Editor(QMainWindow):
         self.lookMode.setItemData(self.lookMode.findData('m10r'),
             '使用外部 M10-R.csv 的通道比例。' if external10 else
             '用 M10-R 固件的 2850 K 和 6807 K 矩阵标定估计光谱。测光、SHARP 和 Large 共用同一响应。',Qt.ToolTipRole)
-        if not jtl.available():self.lookMode.setCurrentIndex(self.lookMode.findData('off'))
+        self.lookMode.setCurrentIndex(self.lookMode.findData('off'))
         s.addWidget(self.lookMode)
         self.tone=QWidget()
         panel=layout(self.tone,gap=5)
@@ -418,7 +419,14 @@ class Editor(QMainWindow):
         for i in range(self.lookMode.count()):
             self.lookMode.model().item(i).setEnabled(not active or self.lookMode.itemData(i) in jtl.SPECTRAL)
         if active and self.lookMode.currentData() not in jtl.SPECTRAL:
-            with QSignalBlocker(self.lookMode):self.lookMode.setCurrentIndex(0)
+            self._lookBeforeLarge=self.lookMode.currentData()
+            with QSignalBlocker(self.lookMode):
+                self.lookMode.setCurrentIndex(self.lookMode.findData('m9'))
+        elif not active and self._lookBeforeLarge is not None:
+            with QSignalBlocker(self.lookMode):
+                self.lookMode.setCurrentIndex(self.lookMode.findData(self._lookBeforeLarge))
+            self._lookBeforeLarge=None
+        self.tone.setVisible(self.lookMode.currentData()!='off')
         self.sourceBox.setVisible(not active)
         self.extra.setVisible(not active and self.sourceBox.isChecked())
         self.updateFormats()
