@@ -84,6 +84,33 @@ class EvidenceTests(unittest.TestCase):
         self.assertLess(cells.near[48,71],1.e-5)
 
 
+class VividSkyTests(unittest.TestCase):
+    def test_damps_added_bands_without_replacing_sky_or_wires(self):
+        from bokeh.jtl_sky import correction
+
+        h, w = 240, 960
+        base = np.empty((h, w, 3), 'f')
+        base[:] = [90, 120, 165]
+        base[:120] += (2 * np.sin(np.arange(w) * np.pi / 50)).astype('f')[None, :, None]
+        base[98:102] = [28, 36, 45]
+        base[160:] = [95, 112, 83]
+        predicted = base + 5
+        predicted += (1.5 * np.sin(np.arange(w) * np.pi / 12)).astype('f')[None, :, None]
+        lost = np.zeros((h, w), bool)
+        lost[:80, :40] = True
+
+        change = correction(base, predicted, lost, 100)
+        np.testing.assert_array_equal(change[lost], 0)
+        np.testing.assert_array_equal(change[98:102], 0)
+        np.testing.assert_array_equal(change[185:], 0)
+        np.testing.assert_array_equal(correction(base, predicted, lost, 0), 0)
+        stable = np.s_[18:68, 64:-64]
+        before = predicted[stable] - base[stable]
+        after = before + change[stable]
+        self.assertLess(after.std(), .6 * before.std())
+        self.assertAlmostEqual(float(after.mean()), 5., delta=.1)
+
+
 class ExportTests(unittest.TestCase):
     def test_jpeg_quality_for_optics_and_developed_pixels(self):
         import io

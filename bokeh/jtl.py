@@ -19,7 +19,7 @@ import tifffile
 
 from .config import HOME, JTL, JTL_DEPS, ADC
 from .files import main_image
-from . import raw_profile, adobe_input
+from . import raw_profile, adobe_input, jtl_sky
 from .clipping import measured, scaled
 from .scene import resize, size
 
@@ -89,7 +89,14 @@ def native():
     finally:
         cv2.setNumThreads(threads)
     print(f'Jiangtherapee-to-Leica {VERSION} · {engine.ort.__version__} · {JTL}',flush=True)
-    return engine,engine.Engine()
+    class BokehEngine(engine.Engine):
+        def _compose(self,photo,grade,frame,candidate,dest,missing,cancelled,*,inspect=False):
+            automatic=super()._compose(photo,grade,frame,candidate,dest,missing,cancelled,inspect=inspect)
+            if getattr(photo,'stabilize_vivid',False) and grade.strength:
+                jtl_sky.stabilize(engine,frame,dest,missing,grade.strength,cancelled)
+            return automatic
+
+    return engine,BokehEngine()
 
 
 def _basis(source,spectral,*,m9=False):
@@ -300,6 +307,7 @@ class Studio:
         else:
             photo,work=_photo(engine,self.source,image,meter.matrix,spectral=grade.spectral,missing=missing)
             # Never reuse source-image network controls on a re-apertured image.
+            photo.stabilize_vivid=look.target=='vivid'
             if meter.camera is not None:
                 photo.record[look.target]=meter.camera
             if preview:
