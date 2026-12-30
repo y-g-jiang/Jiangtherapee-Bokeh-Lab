@@ -34,7 +34,10 @@ def crop35(photo,equiv=None):
     x,y=(w-cw)//2,(h-ch)//2
     crop=(x,y,cw,ch)
     roi=crop_pixels(photo.linear,crop,(out_h,out_w))
-    return replace(photo,linear=roi,info=dict(photo.info,equiv=35.,crop=crop,full_shape=(h,w)))
+    denoised = (crop_pixels(photo.denoised, crop, (out_h, out_w))
+                if photo.denoised is not None else None)
+    return replace(photo,linear=roi,denoised=denoised,
+                   info=dict(photo.info,equiv=35.,crop=crop,full_shape=(h,w)))
 
 
 def front(photo,look,progress):

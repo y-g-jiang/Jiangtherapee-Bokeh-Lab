@@ -86,6 +86,18 @@ class Pipeline:
                     image=engine.adobe_highlights.recover(image,fixed)
                 else:
                     image=lift(image)
+                if self.source.denoised is not None:
+                    # Preserve the recovered highlight and its shoulder. The
+                    # evidence of saturation still comes from the Adobe RAW.
+                    denoised = np.empty_like(image)
+                    for start in range(0, len(image), 256):
+                        rows = slice(start, start + 256)
+                        peak = self.source.linear[rows].max(axis=2, keepdims=True)
+                        protect = ((peak - .85) / .12).clip(0, 1)
+                        protect *= protect * (3 - 2 * protect)
+                        denoised[rows] = (self.source.denoised[rows] * (1 - protect)
+                                          + image[rows] * protect)
+                    image = denoised
             self._original=image
         return self._original
 
@@ -128,7 +140,8 @@ class Pipeline:
     def bounded(self,frame,edge):
         if self.source.template:
             if not frame.stats.measured_n:
-                return resize(self.source.linear,size(self.source.linear.shape,edge or max(self.source.linear.shape)))
+                source = self.original(lambda _: None) if self.source.denoised is not None else self.source.linear
+                return resize(source,size(source.shape,edge or max(source.shape)))
             return camera_range(frame.light)
         return frame.light
 

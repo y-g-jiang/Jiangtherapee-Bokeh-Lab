@@ -154,6 +154,7 @@ class Photo:
     white:object=65535
     workspace:object=None
     profile:raw_profile.Profile=None
+    denoised:np.ndarray=None
 
     @property
     def baseline_ev(self):

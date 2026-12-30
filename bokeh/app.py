@@ -4,9 +4,9 @@ from pathlib import Path
 if sys.version_info<(3,11):
     # PySide's typing compatibility layer changes typing.Self in Python 3.10.
     import torch._dynamo
-from PySide6.QtCore import Qt, QTimer,QRectF, QPointF, Signal, QObject, QThreadPool, QRunnable, QSize, QSignalBlocker
+from PySide6.QtCore import Qt, QTimer,QRectF, QPointF, Signal, QObject, QThreadPool, QRunnable, QSize, QSignalBlocker, QUrl
 from PySide6.QtGui import (QColor,QFont,QIcon,QImage,QPainter,QPainterPath,QPen,QPixmap,
-                           QShortcut,QKeySequence,QLinearGradient,QRadialGradient)
+                           QShortcut,QKeySequence,QLinearGradient,QRadialGradient,QDesktopServices)
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QFrame,QLabel,QPushButton,QHBoxLayout,
     QVBoxLayout,QFileDialog,QComboBox,QSlider,QDoubleSpinBox,QSizePolicy,QScrollArea,QProgressBar,
     QMessageBox,QLineEdit,QCompleter,QCheckBox)
@@ -15,7 +15,7 @@ from .files import DEFAULT_JPEG_QUALITY,load,RAWS,JPEGS
 from .optics import Settings,catalog,prescription
 from .finish import Pipeline, rgb8, save_codes
 from . import large35
-from . import jtl
+from . import denoise, jtl
 from .config import HOME, DEFAULT_LENS
 from .scene import build
 
@@ -235,11 +235,18 @@ class Editor(QMainWindow):
         mark=label();mark.setPixmap(logo().scaledToWidth(31,Qt.SmoothTransformation))
         bar.addWidget(mark);bar.addWidget(label('Jiangtherapee   /   Bokeh Lab','brand'))
         bar.addSpacing(16)
-        self.name=label('','sub');bar.addWidget(self.name);bar.addStretch()
+        self.name=label('','sub')
+        self.name.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        bar.addWidget(self.name,1)
         self.openButton=button('打开照片',self.choose,tip='Ctrl + O')
         self.saveButton=button('导出成片',self.export,'primary','Ctrl + S')
         self.saveButton.setEnabled(False)
-        bar.addWidget(self.openButton);bar.addWidget(self.saveButton);base.addWidget(top)
+        bar.addWidget(self.openButton);bar.addWidget(self.saveButton)
+        bar.addWidget(button('★ Star', lambda: QDesktopServices.openUrl(QUrl(
+            'https://github.com/y-g-jiang/Jiangtherapee-Bokeh-Lab')), 'quiet', '在 GitHub 上为项目加星'))
+        bar.addWidget(button('♥ 支持作者', lambda: QDesktopServices.openUrl(QUrl(
+            'https://github.com/y-g-jiang/Support_Me_QR_Code')), 'quiet', '打开作者的支持页面'))
+        base.addWidget(top)
         self.progress=QProgressBar();self.progress.setRange(0,1);self.progress.setValue(0);self.progress.setTextVisible(False)
         base.addWidget(self.progress)
         mid=layout(row=True,gap=0);base.addLayout(mid,1)
@@ -586,9 +593,31 @@ class Editor(QMainWindow):
         self.pool.start(job)
     def openPhoto(self,path):
         if self.lock or not path:return
+        local = denoise.installation()
+        use_denoise = False
+        if local and denoise.can_offer(path):
+            prompt = QMessageBox(QMessageBox.Question, '打开照片',
+                                 '建议先粗糙降噪。', parent=self)
+            prompt.setInformativeText('JRDN-CNN 从原片估计噪声并降噪，再交给 SHARP 重建场景。夜景和高 ISO 照片尤其建议启用。')
+            clean = prompt.addButton('先粗糙降噪再打开（推荐）', QMessageBox.AcceptRole)
+            clean.setObjectName('primary')
+            skip = prompt.addButton('直接打开', QMessageBox.ActionRole)
+            prompt.addButton(QMessageBox.Cancel)
+            prompt.setDefaultButton(clean)
+            prompt.exec()
+            clicked = prompt.clickedButton()
+            if clicked not in (clean, skip):return
+            use_denoise = clicked is clean
         self.timer.stop();self.revision+=1
         self.busy(True);self.status.setText('读取照片…')
-        self.run(lambda p:load(path,p),self.loaded)
+        def task(progress):
+            photo = load(path, progress)
+            if use_denoise:
+                from .sharp_scene import release
+                release()
+                photo = denoise.apply(photo, local, progress)
+            return photo
+        self.run(task,self.loaded)
     def loaded(self,photo):
         self.fullPhoto=photo
         self.activatePhoto(photo,reset=True)
@@ -611,6 +640,7 @@ class Editor(QMainWindow):
         h,w=photo.linear.shape[:2]
         origin={'raw':'原片矩阵','embedded':'内嵌原机矩阵','adc':'ADC 矩阵'}.get(photo.info.get('matrix_source'))
         self.dim.setText(f'{w} × {h}    /    '+('Linear RAW' if photo.template else 'sRGB')+
+                         ('   ·   JRDN-CNN' if photo.denoised is not None else '')+
                          ('   ·   '+origin if origin else ''))
         self.dim.setToolTip(photo.info.get('matrix_detail',''))
         self.canvas.source=pix(photo.display(limit=2900,m9=self.pipeline.m9));self.canvas.after=None
@@ -647,11 +677,12 @@ class Editor(QMainWindow):
         def task(p):
             from concurrent.futures import ThreadPoolExecutor
             from .sharp_scene import predict
+            cleaned = flow.original(p) if photo.denoised is not None else None
             # The unblurred reference, WB and metering depend only on the
             # input. Hide that work behind the SHARP read and projection.
             with ThreadPoolExecutor(1) as pool:
                 source=pool.submit(flow.reference,look,lambda _:None)
-                rgb=photo.display(limit=3600,m9=flow.m9)
+                rgb=photo.display(cleaned,limit=3600,m9=flow.m9)
                 table=predict(rgb,eq,p,spatial=True)
                 p('投影高斯与遮挡层')
                 scene=build(table,rgb,eq,anchor=previous.anchor if previous else None)
@@ -659,8 +690,11 @@ class Editor(QMainWindow):
                 if torch.cuda.is_available():torch.cuda.empty_cache()
                 if not source.done():p('JTL · 原片显影与测光')
                 source.result()
-            return scene
-        def ready(scene):
+            return scene, rgb if cleaned is not None else None
+        def ready(result):
+            scene, cleaned_preview = result
+            if cleaned_preview is not None:
+                self.canvas.source = pix(cleaned_preview)
             if previous is None:
                 self.gotScene(scene)
                 return

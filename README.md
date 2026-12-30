@@ -1,6 +1,14 @@
-# Jiangtherapee GFM Bokeh
+# Jiangtherapee Bokeh Lab (JBL)
 
 **给已经虚化的照片换镜头。** 手机拍到的远处路灯已经是一片光斑。JGB 估计拍摄镜头把光摊开了多少，再按 Leica APO-Summicron-M 35 mm f/2 ASPH.（35 AA）的光瞳重新成像。
+
+[下载 Windows 版](https://github.com/y-g-jiang/Jiangtherapee-Bokeh-Lab/releases/latest) · [桌面安装与使用](docs/desktop.md)
+
+桌面版可在打开 Bayer RAW 时选择 **先粗糙降噪再打开（推荐）**。JRDN-CNN 从同色 Bayer 像素估计噪声方差，再降噪并送入 SHARP。高光恢复读取原片的截白信息。JPEG 和已转好的 Linear DNG 直接打开。
+
+本机已有 JRDN Photo 时，在 `.runtime/local.env` 将 `BOKEH_JRDN` 指向安装目录。应用使用该目录 `python.txt` 指定的解释器，也可用 `BOKEH_JRDN_PYTHON` 指定。盲估计使用原始 Bayer 像素，方差参数无需 ISO 或 DNG NoiseProfile。
+
+JBL 自有代码按 [GNU GPL v3.0（GPL-3.0-only）](LICENSE) 发布。第三方依赖和模型适用各自的许可，参见 [第三方来源与条款](docs/desktop.md#镜头和模型来源)。
 
 ## 实拍 · JGB 与 ML-Bokeh
 

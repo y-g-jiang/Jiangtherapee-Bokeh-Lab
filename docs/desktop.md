@@ -2,9 +2,11 @@
 
 准备 64 位 Python 3.10 或 3.11（含 py 启动器）、Git、Node.js 和支持 CUDA 12.4 的 NVIDIA 显卡驱动。RAW 另需本机安装 Adobe DNG Converter。CPU 模式可通过 `setup.cmd -CPU` 选择，未经完整耗时评估。
 
+从 [GitHub Release](https://github.com/y-g-jiang/Jiangtherapee-Bokeh-Lab/releases/latest) 下载 Windows ZIP 并完整解压。首次运行 `setup.cmd`，完成后打开 `Jiangtherapee-Bokeh-Lab.exe`。也可以用以下命令从源码安装。
+
 ~~~powershell
-git clone https://github.com/y-g-jiang/Jiangtherapee-GFM-Bokeh.git
-cd Jiangtherapee-GFM-Bokeh
+git clone https://github.com/y-g-jiang/Jiangtherapee-Bokeh-Lab.git
+cd Jiangtherapee-Bokeh-Lab
 .\setup.cmd
 .\Jiangtherapee-Bokeh-Lab.exe
 ~~~
@@ -29,5 +31,7 @@ RAW 流程由 [files.py](../bokeh/files.py) 调用 Adobe DNG Converter 生成未
 ## 镜头和模型来源
 
 [Lens Bench 的处方与追迹引擎](https://github.com/anvcor/lens-bench/tree/e680eb120bc1a343a45c5dd838adaca3091b756b)由 anvcor 发布。固定版本含 1,009 个镜头条目。默认 35 AA 在适用范围内使用有限距离追迹，其他处方或距离可能需要近似、外推或收窄入射角。条目数不代表逐支实物标定。参见 [Lens Bench 许可](https://github.com/anvcor/lens-bench/blob/e680eb120bc1a343a45c5dd838adaca3091b756b/LICENSE)和 [SHARP 模型条款](https://github.com/apple/ml-sharp/blob/aed6527499ef91cba3b54c18d49a870f25947190/LICENSE_MODEL)。
+
+Windows ZIP 提供 JBL 源码和启动器。安装脚本另行取得第三方依赖及权重。SHARP 源码和模型分别适用 [Apple 软件许可](https://github.com/apple/ml-sharp/blob/aed6527499ef91cba3b54c18d49a870f25947190/LICENSE)和上述模型条款。Adobe DNG Converter 与 JRDN Photo 从各自的安装中调用。
 
 [JTL 显影链路](jtl.md) · [JCam 实验版](mobile.md)
