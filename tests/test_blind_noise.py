@@ -34,3 +34,30 @@ class BlindNoiseTest(unittest.TestCase):
         self.assertEqual(fitted[0], 0.)
         self.assertGreater(diagnostics['tiles'], 0)
         self.assertAlmostEqual(float(fitted[1]) / .002 ** 2, 1., delta=.2)
+
+    def test_dim_scene_still_resolves_shot_noise(self):
+        rng = np.random.default_rng(512)
+        levels = np.geomspace(.0004, .006, 8)
+        signal = np.broadcast_to(np.repeat(levels, 96), (512, 768))
+        shot, read, span = .00055, .00115, 959
+        raw = rng.poisson(signal / shot) * shot + rng.normal(0, read, signal.shape)
+        raw = np.rint(raw * span).astype(np.float32) / span
+        fitted, _ = estimate(raw)
+        self.assertAlmostEqual(float(fitted[0]) / shot, 1., delta=.2)
+        self.assertAlmostEqual(float(fitted[1]) / (read**2 + 1 / (12 * span**2)), 1., delta=.2)
+
+    def test_sparse_code_transitions_survive_texture_selection(self):
+        rng = np.random.default_rng(105)
+        raw = np.rint(rng.normal(30, .25, (320, 320))).astype(np.float32) / 959
+        fitted, _ = estimate(raw)
+        self.assertAlmostEqual(float(fitted[1] / raw.var()), 1., delta=.15)
+
+    def test_clipped_and_invalid_blocks_are_excluded(self):
+        raw = np.random.default_rng(103).normal(0., .001, (512, 512)).astype(np.float32)
+        raw[:128] = 1.
+        raw[:, :128] = np.nan
+        fitted, _ = estimate(raw)
+        self.assertEqual(fitted[0], 0.)
+        self.assertAlmostEqual(float(fitted[1]) / 1e-6, 1., delta=.15)
+        with self.assertRaises(ValueError):
+            estimate(raw[:128])
