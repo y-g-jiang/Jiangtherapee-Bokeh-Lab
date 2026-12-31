@@ -15,7 +15,9 @@ from .files import DEFAULT_JPEG_QUALITY,load,RAWS,JPEGS
 from .optics import Settings,catalog,prescription
 from .finish import Pipeline, rgb8, save_codes
 from . import large35
-from . import denoise, jtl
+from . import __version__, denoise, jtl
+from .release import REPOSITORY
+from .updates import UpdateCheck
 from .config import HOME, DEFAULT_LENS
 from .scene import build
 
@@ -24,7 +26,7 @@ ACCENT='#c9ee91'
 MUTED='#989fa3'
 QSS="""
 * {font-family:"Microsoft YaHei UI","Segoe UI";font-size:13px;color:#e8ebec;outline:none}
-QMainWindow,QWidget#shell {background:#141719}
+QMainWindow,QWidget#shell,QMessageBox#update {background:#141719}
 QFrame#top {background:#1a1e20;border-bottom:1px solid #2c3032}
 QFrame#bottom {background:#1a1e20;border-top:1px solid #2c3032}
 QWidget#side,QScrollArea {background:#1c2022;border:none}
@@ -219,7 +221,7 @@ class Job(QRunnable):
             self.events.error.emit(str(e) or type(e).__name__)
 class Editor(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle('Jiangtherapee Bokeh Lab')
+        super().__init__();self.setWindowTitle(f'Jiangtherapee Bokeh Lab  v{__version__}')
         self.resize(1400,910);self.setMinimumSize(955,650)
         self.setWindowIcon(QIcon(logo()));self.setAcceptDrops(True)
         self.pool=QThreadPool(self);self.pool.setMaxThreadCount(1)
@@ -242,8 +244,8 @@ class Editor(QMainWindow):
         self.saveButton=button('导出成片',self.export,'primary','Ctrl + S')
         self.saveButton.setEnabled(False)
         bar.addWidget(self.openButton);bar.addWidget(self.saveButton)
-        bar.addWidget(button('★ Star', lambda: QDesktopServices.openUrl(QUrl(
-            'https://github.com/y-g-jiang/Jiangtherapee-Bokeh-Lab')), 'quiet', '在 GitHub 上为项目加星'))
+        bar.addWidget(button('★ Star', lambda: QDesktopServices.openUrl(QUrl(REPOSITORY)),
+                             'quiet', '在 GitHub 上为项目加星'))
         bar.addWidget(button('♥ 支持作者', lambda: QDesktopServices.openUrl(QUrl(
             'https://github.com/y-g-jiang/Support_Me_QR_Code')), 'quiet', '打开作者的支持页面'))
         base.addWidget(top)
@@ -876,6 +878,9 @@ class Editor(QMainWindow):
 def main():
     a=QApplication(sys.argv);a.setStyle('Fusion');a.setStyleSheet(QSS)
     w=Editor();w.show()
+    updates=UpdateCheck(w)
+    a.aboutToQuit.connect(updates.stop)
+    QTimer.singleShot(0, updates.start)
     if len(sys.argv)>1:w.openPhoto(sys.argv[1])
     return a.exec()
 

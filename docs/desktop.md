@@ -11,11 +11,13 @@ cd Jiangtherapee-Bokeh-Lab
 .\Jiangtherapee-Bokeh-Lab.exe
 ~~~
 
+从 v1.1.0 起，JBL 每次启动时在后台读取一次 [稳定版清单](https://github.com/y-g-jiang/Jiangtherapee-Bokeh-Lab/releases/latest/download/jbl-update.json)。发现新版时，编辑器会等导入、预览或导出完成后再提示。点「查看新版」打开对应的 GitHub Release 页面，点「稍后再说」继续使用当前版本。下载和安装由你操作。离线时可照常使用。
+
 安装脚本在仓库内建立独立环境，固定依赖的源码版本，询问是否下载 SHARP 研究模型，首次安装或升级旧的托管版本时会获取[配套的 JTL 1.3.5 源码](https://github.com/y-g-jiang/Jiangtherapee-To-Leica/tree/e0aaffcd57c8f0c6c79bce2bf37825531e4b49cb)（可用 `-JtlSource` 指定已有副本），缺失的显影权重沿用 1.3.4 便携包，检查模型摘要、单元测试及镜头库，再生成启动器。请先阅读 [Apple 模型使用条款](https://github.com/apple/ml-sharp/blob/aed6527499ef91cba3b54c18d49a870f25947190/LICENSE_MODEL)。从已有环境运行可使用 `python -m bokeh.launch`。本机路径可在 `.runtime/local.env` 中用每行一个 `键=值` 配置，支持 BOKEH_HOME、BOKEH_LENSES、BOKEH_SHARP_WEIGHTS、BOKEH_ADC、BOKEH_NODE、BOKEH_PYTHON、BOKEH_JTL 和 BOKEH_JTL_DEPS。启动日志为运行目录下的 last-session.log。
 
 如果此前使用安装脚本下载的配套版本，再次运行 setup.cmd 会更新处于旧提交且无本地改动的分离检出。自选的 JTL 目录请使用上述配套版本。JGB 的 M9 使用 KAF-18500 原厂典型响应，保留成片暗角补偿，支持从径向补偿前的 DNG 计算白平衡。详见[显影链路](jtl.md)。
 
-1. 打开或拖入 JPEG、PNG、WebP 或受支持的 RAW。首次加载 SHARP 时会显示阶段和已用时间，顺序读权重时还显示进度及速度。先核对拍摄时的实际焦距、当前构图的等效焦距和光圈。缺少 EXIF 时界面会提醒，初值偏向手机主摄中央裁切。
+1. 打开或拖入 JPEG、PNG、WebP 或受支持的 RAW。配置 JRDN Photo 后，打开 Bayer RAW 时可选择「先粗糙降噪再打开（推荐）」。JBL 对各 Bayer 相位分别取 4×4 像素块，用离散余弦变换区分纹理和噪声，再按亮度拟合方差曲线。低噪声且纹理密集的画面仍可能高估噪声，可用「直接打开」对照。首次加载 SHARP 时会显示阶段和已用时间，顺序读权重时还显示进度及速度。先核对拍摄时的实际焦距、当前构图的等效焦距和光圈。缺少 EXIF 时界面会提醒，初值偏向手机主摄中央裁切。
 2. 若知道原焦点，先点选它，再按“以当前点作为原拍摄焦面”。鼻尖对焦想改到眼睛时，可从鼻尖往远处微调，也可直接点眼睛。近、远按钮每次改变 0.01 屈光度，约 0.65 m 处相当于 4 mm。距离取自单图估计，会有偏差。
 3. 展开“输入镜头与口径蚀”可选择拍摄处方、输入可信度和瞳孔截切。只有已知独立拍摄距离且使用通用手机源核时，才启用基于画面边缘的尺度校准。距离未知时保持“从画面估计”。
 4. 搜索目标镜头，调整光圈和处方结构。滚轮放大，左右分割比较，按住空格查看原片。预览采用较少的光线和较低的图像分辨率。导出时将重新计算全图。
